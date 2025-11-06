@@ -56,7 +56,7 @@ class BayesOpt:
             ) -> Tuple[torch.Tensor, torch.Tensor]:
         """ run the Bayesian Optimization loop
         """
-        for _ in range(n_iterations):
+        for ii in range(n_iterations):
             # suggest new points
             candidates = self.suggest(n_suggestions=n_suggestions,
                                       noise_level=noise_level,
@@ -76,7 +76,7 @@ class BayesOpt:
             if current_best_y < self.best[1]:
                 self.best = (current_best_x, current_best_y)
             # print progress
-            print(f"Current best y: {self.best[1].item():.4f} at x: {self.best[0].cpu().numpy()}")
+            print(f"[Iter]: {ii}, best y: {self.best[1].item():.4f} at x: {self.best[0].cpu().numpy()}")
         
         #save all the evaluated points and their function values
         self.all_evaluated_X = self.train_X
@@ -113,16 +113,17 @@ class BayesOpt:
                 train_Y=self.train_Y,
                 inference_method="pSGLD",
                 noise_level=noise_level,
-                lr=0.001,
+                lr=0.01,
                 input_transform=Normalize(d=self.bounds.shape[1],
                                         bounds=self.bounds),
                 outcome_transform=Standardize(m=1),
                 device=self.device,
+                seed=0,
             )
             model = model.fit(
-                num_epochs=5000,
-                burn_in_epochs=1000,
-                mix_epochs=10,
+                num_epochs=2000,
+                burn_in_epochs=500,
+                mix_epochs=20,
                 batch_size=100,
             )
         else:
@@ -137,9 +138,11 @@ class BayesOpt:
             acq_function=acq,
             bounds=self.bounds,
             q=n_suggestions,
-            num_restarts=5,
-            raw_samples=20,
+            num_restarts=20,
+            raw_samples=2048,
         )
+        # delete model to save memory
+        del model
 
         return candidates
     

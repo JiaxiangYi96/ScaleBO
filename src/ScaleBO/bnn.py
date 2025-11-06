@@ -43,7 +43,6 @@ class BNNPosterior(Posterior):
     def dtype(self) -> torch.dtype:
         return self._samples.dtype
 
-    # 有些代码会访问 event_shape；不是抽象必须，但实现更稳妥
     @property
     def event_shape(self):
         return self._event_shape
@@ -109,7 +108,7 @@ class SingleTaskBNN(Model):
         if net is None:
             self.net = MLP(
                         input_size=in_dim,
-                        hidden_sizes=[128, 128],
+                        hidden_sizes=[256, 256 ],
                         activations=["Tanh", "Tanh"],
                         output_size=out_dim,
                         prior_mu=0.0,
@@ -132,8 +131,8 @@ class SingleTaskBNN(Model):
     # ------------------------------------------------------------
     def fit(
         self,
-        num_epochs: int = 1000,
-        burn_in_epochs: int = 100,
+        num_epochs: int = 2000,
+        burn_in_epochs: int = 500,
         mix_epochs: int = 10,
         batch_size: int | None = None,
     ):
