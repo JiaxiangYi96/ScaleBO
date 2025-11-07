@@ -108,11 +108,11 @@ class SingleTaskBNN(Model):
         if net is None:
             self.net = MLP(
                         input_size=in_dim,
-                        hidden_sizes=[256, 256 ],
+                        hidden_sizes=[128, 128],
                         activations=["Tanh", "Tanh"],
                         output_size=out_dim,
                         prior_mu=0.0,
-                        prior_sigma=100.0,
+                        prior_sigma=10.0,
                     )
         else:
             self.net = net
