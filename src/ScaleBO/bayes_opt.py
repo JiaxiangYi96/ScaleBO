@@ -6,11 +6,13 @@ from botorch.acquisition import (LogExpectedImprovement,
                                  ProbabilityOfImprovement,
                                  UpperConfidenceBound)
 from botorch.optim import optimize_acqf
-from botorch.utils.sampling import draw_sobol_samples
+# from botorch.utils.sampling import draw_sobol_samples
+from torch.quasirandom import SobolEngine
 from gpytorch.mlls.exact_marginal_log_likelihood import ExactMarginalLogLikelihood
 from botorch.models.transforms import Standardize, Normalize
 from gpytorch.likelihoods import FixedNoiseGaussianLikelihood
 from ScaleBO.bnn import SingleTaskBNN
+import time
 import warnings
 warnings.filterwarnings("ignore")
 # set the precision
@@ -76,8 +78,8 @@ class BayesOpt:
             if current_best_y < self.best[1]:
                 self.best = (current_best_x, current_best_y)
             # print progress
-            print(f"[Iter]: {ii}, best y: {self.best[1].item():.4f} at x: {self.best[0].cpu().numpy()}")
-        
+            print(f"[Iter]: {ii}, best y: {self.best[1].item():.4f}, added new y: {new_Y.min().item():.4f}")
+
         #save all the evaluated points and their function values
         self.all_evaluated_X = self.train_X
         self.all_evaluated_Y = self.train_Y
@@ -87,11 +89,11 @@ class BayesOpt:
 
     def suggest(self,
                 n_suggestions: int = 1,
-                noise_level: float = 1e-6, 
+                noise_level: float = 1e-6,
                 acq_type: str = 'ucb',
                 maximize: bool = False,
                 model: str = 'GP') -> torch.Tensor:
-
+        start_time =  time.time()
         # # fit the GP model assuming zero noise
         if model == 'GP':
             model = SingleTaskGP(
@@ -113,22 +115,26 @@ class BayesOpt:
                 train_Y=self.train_Y,
                 inference_method="pSGLD",
                 noise_level=noise_level,
-                lr=0.01,
+                lr=0.001,
                 input_transform=Normalize(d=self.bounds.shape[1],
                                         bounds=self.bounds),
                 outcome_transform=Standardize(m=1),
                 device=self.device,
-                seed=0,
+                seed=42,
             )
             model = model.fit(
                 num_epochs=2000,
-                burn_in_epochs=500,
-                mix_epochs=20,
-                batch_size=100,
+                burn_in_epochs=1000,
+                mix_epochs=100,
+                batch_size=256,
             )
         else:
             raise NotImplementedError(f"{model} is not implemented.")
+        # record the time taken to fit the model
+        fit_time = time.time() - start_time
+        # get the current best function value
         best_f = self.train_Y.min()
+        start_time = time.time()
         acq = self._get_acq_function(acq_type=acq_type,
                                      model=model,
                                      best_f=best_f,
@@ -138,20 +144,30 @@ class BayesOpt:
             acq_function=acq,
             bounds=self.bounds,
             q=n_suggestions,
-            num_restarts=20,
+            num_restarts=5,
             raw_samples=2048,
+            options={"batch_limit": 5,
+                     "maxiter": 1000,
+                     "init_batch_limit": 128},
         )
+
+        # record the time taken to optimize the acquisition function
+        optimize_time = time.time() - start_time
+        print("===========================================================")
+        print(f"Time fit: {fit_time:.2f}s, time optimize: {optimize_time:.2f}s")
         # delete model to save memory
         del model
-
+        # clear the cuda cache if using GPU
+        if self.device.type != "cpu":
+            torch.cuda.empty_cache()
         return candidates
-    
+
     def observe(self,
                 new_X: torch.Tensor,
                 new_Y: torch.Tensor):
         self.train_X = torch.cat([self.train_X, new_X], dim=0)
         self.train_Y = torch.cat([self.train_Y, new_Y], dim=0)
-    
+
 
     def _initialize(self, sampling_cls: str = 'sobol'):
         """ initialize the Bayesian Optimization
@@ -168,10 +184,10 @@ class BayesOpt:
         """
 
         if sampling_cls == 'sobol':
-            self.train_X = draw_sobol_samples(
-                bounds=self.bounds,
-                n=1,
-                q=self.num_initial_points).to(self.device).squeeze(0)
+            sobol = SobolEngine(dimension=self.bounds.shape[1],
+                                scramble=True,)
+            self.train_X = sobol.draw(self.num_initial_points).to(self.device)
+            self.train_X = self.bounds[0] + (self.bounds[1] - self.bounds[0]) * self.train_X
         else:
             raise NotImplementedError(f"{sampling_cls}' is not implemented.")
 
@@ -221,7 +237,7 @@ class BayesOpt:
                                        maximize=maximize)
         else:
             raise NotImplementedError(f"{acq_type}' is not implemented.")
-        
+
         return acq
-    
+
 

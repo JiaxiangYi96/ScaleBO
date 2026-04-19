@@ -17,10 +17,10 @@ def rosenbrock(x: torch.Tensor) -> torch.Tensor:              # ~[-2, 2]^d
     return torch.sum(100.0*(x2 - x1**2)**2 + (1.0 - x1)**2, dim=-1).reshape(-1, 1)
 
 def ackley(x: torch.Tensor) -> torch.Tensor:                  # ~[-32.768, 32.768]^d
-    d = x.shape[-1]
+    # d = x.shape[-1]
     s1 = torch.mean(x**2, dim=-1)
     s2 = torch.mean(torch.cos(2*torch.pi*x), dim=-1)
-    obj = 20.0 - 20.0*torch.exp(-0.2*torch.sqrt(s1 + 1e-12)) - torch.exp(s2) + 20.0 + torch.e
+    obj = 20.0 - 20.0*torch.exp(-0.2*torch.sqrt(s1 + 1e-12)) - torch.exp(s2) + torch.e
     return obj.reshape(-1, 1)
 
 
