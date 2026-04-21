@@ -5,14 +5,19 @@ from botorch.acquisition import (LogExpectedImprovement,
                                  ExpectedImprovement,
                                  ProbabilityOfImprovement,
                                  UpperConfidenceBound)
+from botorch.acquisition.monte_carlo import (qExpectedImprovement,
+                                             qProbabilityOfImprovement,
+                                             qUpperConfidenceBound)
+
+from botorch.acquisition import qLogExpectedImprovement
 from botorch.optim import optimize_acqf
-# from botorch.utils.sampling import draw_sobol_samples
 from torch.quasirandom import SobolEngine
 from gpytorch.mlls.exact_marginal_log_likelihood import ExactMarginalLogLikelihood
 from botorch.models.transforms import Standardize, Normalize
 from gpytorch.likelihoods import FixedNoiseGaussianLikelihood
-from ScaleBO.bnn import SingleTaskBNN
+from ScaleBO.opts.sgmcmc_bnn import SingleTaskBNN
 import time
+
 import warnings
 warnings.filterwarnings("ignore")
 # set the precision
@@ -31,6 +36,8 @@ class BayesOpt:
         self.device = device
         self.train_X: torch.Tensor = None
         self.train_Y: torch.Tensor = None
+        self.last_model = None
+        self.last_acq = None
         # information of the optimization problem
         self.bounds = bounds.to(device) # shape: (2, d)
         self.objective = objective # callable objective function
@@ -54,7 +61,6 @@ class BayesOpt:
             noise_level: float = 1e-6,
             acq_type: str = 'ucb',
             model: str = 'GP',
-            maximize: bool = False,
             ) -> Tuple[torch.Tensor, torch.Tensor]:
         """ run the Bayesian Optimization loop
         """
@@ -63,8 +69,7 @@ class BayesOpt:
             candidates = self.suggest(n_suggestions=n_suggestions,
                                       noise_level=noise_level,
                                       acq_type=acq_type,
-                                      model=model,
-                                      maximize=maximize)
+                                      model=model)
             # evaluate the objective function
             new_Y = self.objective(candidates).to(self.device)
             # observe new data
@@ -78,7 +83,7 @@ class BayesOpt:
             if current_best_y < self.best[1]:
                 self.best = (current_best_x, current_best_y)
             # print progress
-            print(f"[Iter]: {ii}, best y: {self.best[1].item():.4f}, added new y: {new_Y.min().item():.4f}")
+            print(f"[Iter]: {ii}, best y: {self.best[1].item():.4f}, new y: {new_Y.min().item():.4f}")
 
         #save all the evaluated points and their function values
         self.all_evaluated_X = self.train_X
@@ -86,17 +91,12 @@ class BayesOpt:
 
         return self.best
 
-
-    def suggest(self,
-                n_suggestions: int = 1,
-                noise_level: float = 1e-6,
-                acq_type: str = 'ucb',
-                maximize: bool = False,
-                model: str = 'GP') -> torch.Tensor:
-        start_time =  time.time()
-        # # fit the GP model assuming zero noise
+    def fit_model(self,
+                  noise_level: float = 1e-6,
+                  model: str = 'GP'):
+        """Fit and return the surrogate model on the current observations."""
         if model == 'GP':
-            model = SingleTaskGP(
+            fitted_model = SingleTaskGP(
                 train_X=self.train_X, # shape: (n, d)
                 train_Y=self.train_Y, # shape: (n, 1)
                 likelihood= FixedNoiseGaussianLikelihood(
@@ -106,11 +106,11 @@ class BayesOpt:
                 input_transform=Normalize(d=self.bounds.shape[1],
                                           bounds=self.bounds),
             )
-            mll = ExactMarginalLogLikelihood(model.likelihood, model)
+            mll = ExactMarginalLogLikelihood(fitted_model.likelihood, fitted_model)
             fit_gpytorch_mll(mll)
         elif model == 'BNN':
             # try to fit the BNN model
-            model = SingleTaskBNN(
+            fitted_model = SingleTaskBNN(
                 train_X=self.train_X,
                 train_Y=self.train_Y,
                 inference_method="pSGLD",
@@ -122,7 +122,7 @@ class BayesOpt:
                 device=self.device,
                 seed=42,
             )
-            model = model.fit(
+            fitted_model = fitted_model.fit(
                 num_epochs=2000,
                 burn_in_epochs=1000,
                 mix_epochs=100,
@@ -130,16 +130,30 @@ class BayesOpt:
             )
         else:
             raise NotImplementedError(f"{model} is not implemented.")
+
+        return fitted_model
+
+
+    def suggest(self,
+                n_suggestions: int = 1,
+                noise_level: float = 1e-6,
+                acq_type: str = 'ucb',
+                model: str = 'GP',
+                keep_model: bool = False) -> torch.Tensor:
+        start_time =  time.time()
+        model = self.fit_model(noise_level=noise_level, model=model)
         # record the time taken to fit the model
         fit_time = time.time() - start_time
         # get the current best function value
-        best_f = self.train_Y.min()
+
+        best_f = self.train_Y.max()
         start_time = time.time()
         acq = self._get_acq_function(acq_type=acq_type,
                                      model=model,
                                      best_f=best_f,
-                                     maximize=maximize)
+                                     q=n_suggestions)
 
+        print("begin optimizing acquisition function...")
         candidates, _ = optimize_acqf(
             acq_function=acq,
             bounds=self.bounds,
@@ -150,13 +164,19 @@ class BayesOpt:
                      "maxiter": 1000,
                      "init_batch_limit": 128},
         )
-
+        print(f"Suggested candidates: {candidates.shape}")
         # record the time taken to optimize the acquisition function
         optimize_time = time.time() - start_time
         print("===========================================================")
         print(f"Time fit: {fit_time:.2f}s, time optimize: {optimize_time:.2f}s")
-        # delete model to save memory
-        del model
+        if keep_model:
+            self.last_model = model
+            self.last_acq = acq
+        else:
+            self.last_model = None
+            self.last_acq = None
+            # delete model to save memory
+            del model
         # clear the cuda cache if using GPU
         if self.device.type != "cpu":
             torch.cuda.empty_cache()
@@ -197,7 +217,7 @@ class BayesOpt:
     def _get_acq_function(acq_type: str,
                           model: SingleTaskGP,
                           best_f: torch.Tensor,
-                          maximize: bool = False):
+                          q: int = 1):
         """ get the acquisition function
 
         Parameters
@@ -219,25 +239,39 @@ class BayesOpt:
         _type_
             the acquisition function
         """
-        if acq_type == 'log_ei':
-            acq = LogExpectedImprovement(model=model,
-                                         best_f=best_f,
-                                           maximize=maximize)
-        elif acq_type == 'ei':
-            acq = ExpectedImprovement(model=model,
-                                      best_f=best_f,
-                                      maximize=maximize)
-        elif acq_type == 'pi':
-            acq = ProbabilityOfImprovement(model=model,
-                                           best_f=best_f,
-                                           maximize=maximize)
-        elif acq_type == 'ucb':
-            acq = UpperConfidenceBound(model=model,
-                                       beta=2.0,
-                                       maximize=maximize)
+        if q > 1:
+            if acq_type == 'log_ei':
+                acq = qLogExpectedImprovement(model=model,
+                                             best_f=best_f)
+            elif acq_type == 'ei':
+                acq = qExpectedImprovement(model=model,
+                                          best_f=best_f,)
+            elif acq_type == 'pi':
+                acq = qProbabilityOfImprovement(model=model,
+                                                best_f=best_f)
+            elif acq_type == 'ucb':
+                acq = qUpperConfidenceBound(model=model,
+                                            beta=2.0,)
+            else:
+                raise NotImplementedError(f"{acq_type}' is not implemented.")
+            return acq
+        elif q == 1:
+
+            if acq_type == 'log_ei':
+                acq = LogExpectedImprovement(model=model,
+                                            best_f=best_f,)
+            elif acq_type == 'ei':
+                acq = ExpectedImprovement(model=model,
+                                        best_f=best_f,)
+            elif acq_type == 'pi':
+                acq = ProbabilityOfImprovement(model=model,
+                                            best_f=best_f,)
+            elif acq_type == 'ucb':
+                acq = UpperConfidenceBound(model=model,
+                                        beta=2.0,)
+            else:
+                raise NotImplementedError(f"{acq_type}' is not implemented.")
         else:
-            raise NotImplementedError(f"{acq_type}' is not implemented.")
+            raise ValueError(f"q must be a positive integer, but got {q}.")
 
         return acq
-
-
