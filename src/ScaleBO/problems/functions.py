@@ -1,12 +1,25 @@
+# ------------------ Beginning of Reference Python Module ---------------------
+""" Module for common benchmark functions for black-box optimization. the test
+functions are design to be maximized, since the qEI and qPI acquisition
+functions are defined for maximization.If you want to minimize them, simply
+negate the output.
+"""
+#
+#                                                                       Modules
+# =============================================================================
+# import Variable
 
 import torch
 from typing import Callable, Dict, Tuple
 
+#                                                          Authorship & Credits
+# =============================================================================
+__author__ = 'J.Yi@tudelft.nl'
+__credits__ = ['Jiaxiang Yi']
+__status__ = 'Stable'
+# =============================================================================
 
-# ---------- benchmark functions ----------
-# the test functions are design to be maximized, since the qEI and qPI
-# acquisition functions are defined for maximization.
-# If you want to minimize them, simply negate the output.
+
 
 def sphere(x: torch.Tensor) -> torch.Tensor:                  # ~[-5.12, 5.12]^d
     return -torch.sum(x**2, dim=-1).reshape(-1, 1)

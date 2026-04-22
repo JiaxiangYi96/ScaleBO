@@ -1,14 +1,44 @@
 
+# ------------------ Beginning of Reference Python Module ---------------------
+""" Module for nn_draw_problem, a synthetic black-box optimization problem
+where the objective is a fixed random MLP. The MLP weights are sampled once
+and can be saved/loaded from disk to ensure reproducibility across runs.
 
+Classes
+-------
+DrawnMLP
+    The MLP architecture for the neural network drawn problem.
+
+Functions
+---------
+nn_drawn
+    Builds a fixed random MLP and returns a callable objective function.
+
+References
+----------
+Li, Y. L., Rudner, T. G., & Wilson, A. G. (2023). A study of bayesian neural
+network surrogates for bayesian optimization. arXiv preprint arXiv:2305.20028.
+
+"""
+#
+#                                                                       Modules
+# =============================================================================
 from pathlib import Path
-from typing import Callable, Optional, Sequence, Union
+from typing import Callable, Optional, Union
 
 import torch
 import torch.nn as nn
 
+#                                                          Authorship & Credits
+# =============================================================================
+__author__ = 'J.Yi@tudelft.nl'
+__credits__ = ['Jiaxiang Yi']
+__status__ = 'Stable'
+# =============================================================================
 
-TensorLike = Union[torch.Tensor, Sequence[float]]
+
 PROBLEMS_DIR = Path(__file__).resolve().parent
+
 
 
 def _resolve_problem_path(path: Union[str, Path]) -> Path:

@@ -75,15 +75,15 @@ class BayesOpt:
             # observe new data
             self.observe(candidates, new_Y)
             # update the best record
-            current_best_y = self.train_Y.min()
-            current_best_x = self.train_X[torch.argmin(self.train_Y)]
+            current_best_y = self.train_Y.max()
+            current_best_x = self.train_X[torch.argmax(self.train_Y)]
             self.history_best_y.append(current_best_y)
             self.history_best_x.append(current_best_x)
             # update best
-            if current_best_y < self.best[1]:
+            if current_best_y > self.best[1]:
                 self.best = (current_best_x, current_best_y)
             # print progress
-            print(f"[Iter]: {ii}, best y: {self.best[1].item():.4f}, new y: {new_Y.min().item():.4f}")
+            print(f"[Iter]: {ii}, best y: {self.best[1].item():.4f}, new best y: {new_Y.max().item():.4f}")
 
         #save all the evaluated points and their function values
         self.all_evaluated_X = self.train_X
@@ -153,7 +153,6 @@ class BayesOpt:
                                      best_f=best_f,
                                      q=n_suggestions)
 
-        print("begin optimizing acquisition function...")
         candidates, _ = optimize_acqf(
             acq_function=acq,
             bounds=self.bounds,

@@ -2,6 +2,7 @@ import torch
 import torch.nn as nn
 from botorch.models.model import Model
 from botorch.posteriors import Posterior
+from botorch.posteriors.ensemble import EnsemblePosterior
 from botorch.models.transforms import Normalize, Standardize
 
 # import your sampler class
@@ -16,53 +17,13 @@ import copy
 # ==============================================================
 # Posterior container (BoTorch-compatible)
 # ==============================================================
-class BNNPosterior(Posterior):
+class BNNPosterior(EnsemblePosterior):
     def __init__(self, samples: torch.Tensor):
         """
-        samples: (S, N, D)
+        samples: `(batch_shape) x S x q x D`, where `S` is the number of
+        stored BNN posterior particles.
         """
-        self._samples = samples
-        self._mean = samples.mean(dim=0)      # (N, D)
-        self._variance = samples.var(dim=0)   # (N, D)
-
-        # optional: cache event shape
-        self._event_shape = self._mean.shape[1:]  # (D,)
-
-    # ---- BoTorch Posterior required properties ----
-    @property
-    def mean(self) -> torch.Tensor:
-        return self._mean
-
-    @property
-    def variance(self) -> torch.Tensor:
-        return self._variance
-
-    @property
-    def device(self) -> torch.device:
-        return self._samples.device
-
-    @property
-    def dtype(self) -> torch.dtype:
-        return self._samples.dtype
-
-    @property
-    def event_shape(self):
-        return self._event_shape
-
-    # ---- Sampling from posterior predictive ----
-    def rsample(self, sample_shape: torch.Size = torch.Size()) -> torch.Tensor:
-
-        S, N, D = self._samples.shape
-        if len(sample_shape) == 0:
-            # get a single sample
-            idx = torch.randint(0, S, (1,), device=self.device)
-            return self._samples[idx].squeeze(0)  # (N, D)
-        else:
-            # get multiple samples
-            idx = torch.randint(0, S, sample_shape, device=self.device)  # sample_shape
-            # expand idx to match N and D
-            # idx: (sample_shape..., N, D)
-            return self._samples[idx, ...]
+        super().__init__(values=samples)
 
 
 # ==============================================================
@@ -160,7 +121,7 @@ class SingleTaskBNN(Model):
             y = functional_call(self.net, params_and_buffers, (X,), kwargs=None)
             preds.append(y)
 
-        samples = torch.stack(preds, dim=0)
+        samples = torch.stack(preds, dim=-3)
 
         samples = self.outcome_transform.untransform(samples)[0]
 
