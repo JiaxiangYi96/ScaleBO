@@ -48,9 +48,9 @@ class BayesOpt:
         # log info for Bayesian Optimization
         self.best: Tuple[torch.Tensor, torch.Tensor] \
             = (self.train_X[torch.argmin(self.train_Y)],
-               self.train_Y.min())
+               self.train_Y.max())
         self.history_best_y : List[torch.Tensor] = \
-            [self.train_Y.min()]
+            [self.train_Y.max()]
         self.history_best_x : List[torch.Tensor] = \
             [self.train_X[torch.argmin(self.train_Y)]]
 
