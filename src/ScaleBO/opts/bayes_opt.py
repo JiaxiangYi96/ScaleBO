@@ -15,7 +15,7 @@ from torch.quasirandom import SobolEngine
 from gpytorch.mlls.exact_marginal_log_likelihood import ExactMarginalLogLikelihood
 from botorch.models.transforms import Standardize, Normalize
 from gpytorch.likelihoods import FixedNoiseGaussianLikelihood
-from ScaleBO.opts.sgmcmc_bnn import SingleTaskBNN
+from ScaleBO.opts.standard_bnn import SingleTaskBNN
 import time
 
 import warnings
@@ -93,7 +93,15 @@ class BayesOpt:
 
     def fit_model(self,
                   noise_level: float = 1e-6,
-                  model: str = 'GP'):
+                  model: str = 'GP',
+                  bnn_kwargs: dict = {"inference_method": "pSGLD",
+                                      "lr": 0.001,
+                                      "num_epochs": 2000,
+                                      "burn_in_epochs": 1000,
+                                      "mix_epochs": 100,
+                                      "batch_size": 256,
+                                      "seed": 42,
+                                      "batch_size": 256,}):
         """Fit and return the surrogate model on the current observations."""
         if model == 'GP':
             fitted_model = SingleTaskGP(
@@ -113,20 +121,20 @@ class BayesOpt:
             fitted_model = SingleTaskBNN(
                 train_X=self.train_X,
                 train_Y=self.train_Y,
-                inference_method="pSGLD",
+                inference_method=bnn_kwargs["inference_method"],
                 noise_level=noise_level,
-                lr=0.001,
+                lr=bnn_kwargs["lr"],
                 input_transform=Normalize(d=self.bounds.shape[1],
                                         bounds=self.bounds),
                 outcome_transform=Standardize(m=1),
                 device=self.device,
-                seed=42,
+                seed=bnn_kwargs["seed"],
             )
             fitted_model = fitted_model.fit(
-                num_epochs=2000,
-                burn_in_epochs=1000,
-                mix_epochs=100,
-                batch_size=256,
+                num_epochs=bnn_kwargs["num_epochs"],
+                burn_in_epochs=bnn_kwargs["burn_in_epochs"],
+                mix_epochs=bnn_kwargs["mix_epochs"],
+                batch_size=bnn_kwargs["batch_size"],
             )
         else:
             raise NotImplementedError(f"{model} is not implemented.")

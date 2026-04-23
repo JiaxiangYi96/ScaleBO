@@ -5,15 +5,16 @@ from botorch.posteriors import Posterior
 from botorch.posteriors.ensemble import EnsemblePosterior
 from botorch.models.transforms import Normalize, Standardize
 
-# import your sampler class
-from CoBayesUQ.inference import pSGLD
-from CoBayesUQ.loss import NLLLoss
+
 from torch.func import functional_call
 from typing import Tuple
 from torch.optim.lr_scheduler import ExponentialLR
 from torch.utils.data import TensorDataset, DataLoader
 import copy
 
+from VeBNN.networks import MeanNet
+from VeBNN.samplers import pSGLD
+from VeBNN.methods.loss import NLLLoss
 # ==============================================================
 # Posterior container (BoTorch-compatible)
 # ==============================================================
@@ -239,7 +240,7 @@ class BayesSampler:
                 self.sampler.zero_grad()
                 pred = self.net(X_batch)
                 nll_loss = NLLLoss()(pred=pred,
-                                     var=self.noise_var,
+                                     pred_var=self.noise_var,
                                      real=y_batch,
                                      num_scale=len(dataloader))
                 prior_loss = self.net.neg_log_prior()
@@ -313,73 +314,3 @@ class BayesSampler:
 
         return y_pred_mean.detach(), y_pred_epistemic.detach()
 
-
-class MeanNet(nn.Module):
-    """an abstract class for mean networks, which can be extended to create
-    various mean network architectures.
-    """
-
-    def __init__(self,
-                 net: nn.Module,
-                 prior_mu: float,
-                 prior_sigma: float) -> None:
-        super(MeanNet, self).__init__()
-        """
-        initialize the mean network.
-        Parameters
-        ----------
-        net : nn.Module
-            the backbone network for the mean network.
-        prior_mu : torch.Tensor
-            the prior mean of the weights.
-        prior_sigma : torch.Tensor
-            the prior standard deviation of the weights.
-        """
-        # network architecture
-        self.net = net
-        # prior parameters for the neural network parameters
-        self.prior_mu = prior_mu
-        self.prior_sigma = prior_sigma
-
-    def forward(self, x: torch.Tensor) -> torch.Tensor:
-        """forward pass of the mean network.
-
-        Parameters
-        ----------
-        x : torch.Tensor
-            input tensor.
-
-        Returns
-        -------
-        torch.Tensor
-            output of the mean network.
-        """
-        self.net.forward(x)
-
-        return self.net.forward(x)
-
-    def neg_log_prior(self) -> torch.Tensor:
-        """
-        Compute the log prior of all parameters of the backbone network.
-
-        Returns
-        -------
-        torch.Tensor
-            Scalar tensor containing the log prior.
-        """
-        # get device from network parameters
-        params = list(self.net.parameters())
-        if len(params) == 0:
-            return torch.tensor(0.0)
-
-        device = params[0].device
-        dist = torch.distributions.Normal(
-            loc=torch.tensor(self.prior_mu, device=device),
-            scale=torch.tensor(self.prior_sigma, device=device),
-        )
-
-        log_prior = torch.tensor(0.0, device=device)
-        for param in params:
-            log_prior += dist.log_prob(param).sum()
-
-        return -log_prior
