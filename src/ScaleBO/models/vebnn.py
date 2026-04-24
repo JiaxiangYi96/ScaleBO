@@ -162,7 +162,7 @@ class SingleTaskVeBNN(Model):
 
     def epistemic_distribution(self, X: torch.Tensor) -> torch.Tensor:
         X = X.to(self.device)
-        # X = self.input_transform(X)
+        X = self.input_transform(X)
         mean, epist_var = self.vebnn.bayes_predict(X)
         mean = self.outcome_transform.untransform(mean)[0]
         epist_var = epist_var * (self.outcome_transform.stdvs ** 2)

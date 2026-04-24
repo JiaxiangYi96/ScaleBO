@@ -15,7 +15,7 @@ from torch.quasirandom import SobolEngine
 from gpytorch.mlls import ExactMarginalLogLikelihood
 from botorch.models.transforms import Standardize, Normalize
 from gpytorch.likelihoods import FixedNoiseGaussianLikelihood
-from ScaleBO.opts.standard_bnn import SingleTaskBNN
+from ScaleBO.models.standard_bnn import SingleTaskBNN
 import time
 
 import warnings

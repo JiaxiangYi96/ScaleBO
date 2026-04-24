@@ -7,7 +7,7 @@ import pandas as pd
 import torch
 from time import sleep
 from ScaleBO.opts.standard_bo import BayesOpt
-from ScaleBO.problems.functions import get_function, get_bounds
+from ScaleBO.problems.noiseless_functions import get_function, get_bounds
 
 
 import f3dasm
