@@ -12,7 +12,7 @@ from botorch.acquisition.monte_carlo import (qExpectedImprovement,
 from botorch.acquisition import qLogExpectedImprovement
 from botorch.optim import optimize_acqf
 from torch.quasirandom import SobolEngine
-from gpytorch.mlls.exact_marginal_log_likelihood import ExactMarginalLogLikelihood
+from gpytorch.mlls import ExactMarginalLogLikelihood
 from botorch.models.transforms import Standardize, Normalize
 from gpytorch.likelihoods import FixedNoiseGaussianLikelihood
 from ScaleBO.opts.standard_bnn import SingleTaskBNN
@@ -25,15 +25,23 @@ torch.set_default_dtype(torch.double)
 from typing import Tuple, Callable, List
 
 class BayesOpt:
+    """Bayesian optimization is implemented through this class. The default
+    optimization loop is based on a maximization noiseless problem in order to
+    adapt to the Monte Carlo acquisition functions in BoTorch.
+    If you are dealing with a minimization problem, you can simply negate
+    the objective function by yourself.
+    """
     def __init__(self,
                  bounds: torch.Tensor,
                  num_initial_points: int = 5,
                  objective: Callable = None,
                  device: torch.device = torch.device("cpu"),
-                 initial_sampling: str = 'lhs',
+                 initial_sampling: str = 'sobol',
+                 seed: int = 42,
                  ):
         # device
         self.device = device
+        self.seed = seed # mainly for the initial sampling
         self.train_X: torch.Tensor = None
         self.train_Y: torch.Tensor = None
         self.last_model = None
@@ -47,13 +55,12 @@ class BayesOpt:
         self._initialize(initial_sampling)
         # log info for Bayesian Optimization
         self.best: Tuple[torch.Tensor, torch.Tensor] \
-            = (self.train_X[torch.argmin(self.train_Y)],
+            = (self.train_X[torch.argmax(self.train_Y)],
                self.train_Y.max())
         self.history_best_y : List[torch.Tensor] = \
             [self.train_Y.max()]
         self.history_best_x : List[torch.Tensor] = \
-            [self.train_X[torch.argmin(self.train_Y)]]
-
+            [self.train_X[torch.argmax(self.train_Y)]]
 
     def run(self,
             n_suggestions: int = 1,
@@ -83,7 +90,8 @@ class BayesOpt:
             if current_best_y > self.best[1]:
                 self.best = (current_best_x, current_best_y)
             # print progress
-            print(f"[Iter]: {ii}, best y: {self.best[1].item():.4f}, new best y: {new_Y.max().item():.4f}")
+            print(f"[Iter]: {ii}, best y: {self.best[1].item():.4f}, "
+                  f"new best y: {new_Y.max().item():.4f}")
 
         #save all the evaluated points and their function values
         self.all_evaluated_X = self.train_X
@@ -100,7 +108,6 @@ class BayesOpt:
                                       "burn_in_epochs": 1000,
                                       "mix_epochs": 100,
                                       "batch_size": 256,
-                                      "seed": 42,
                                       "batch_size": 256,}):
         """Fit and return the surrogate model on the current observations."""
         if model == 'GP':
@@ -128,7 +135,7 @@ class BayesOpt:
                                         bounds=self.bounds),
                 outcome_transform=Standardize(m=1),
                 device=self.device,
-                seed=bnn_kwargs["seed"],
+                seed=self.seed,
             )
             fitted_model = fitted_model.fit(
                 num_epochs=bnn_kwargs["num_epochs"],
@@ -168,7 +175,7 @@ class BayesOpt:
             num_restarts=5,
             raw_samples=2048,
             options={"batch_limit": 5,
-                     "maxiter": 1000,
+                     "maxiter": 500,
                      "init_batch_limit": 128},
         )
         print(f"Suggested candidates: {candidates.shape}")
@@ -212,7 +219,8 @@ class BayesOpt:
 
         if sampling_cls == 'sobol':
             sobol = SobolEngine(dimension=self.bounds.shape[1],
-                                scramble=True,)
+                                scramble=True,
+                                seed=self.seed,)
             self.train_X = sobol.draw(self.num_initial_points).to(self.device)
             self.train_X = self.bounds[0] + (self.bounds[1] - self.bounds[0]) * self.train_X
         else:

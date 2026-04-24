@@ -9,9 +9,7 @@ from torch.func import functional_call
 from VeBNN.networks import MeanNet, GammaVarNet
 from VeBNN.methods.sgmcmc_trainer import SGMCMCTrainer as VeBNNTrainer
 
-# ==============================================================
-# Posterior container (BoTorch-compatible)
-# ==============================================================
+
 class VeBNNEpistemicPosterior(EnsemblePosterior):
     def __init__(self, samples: torch.Tensor):
         """
@@ -21,9 +19,6 @@ class VeBNNEpistemicPosterior(EnsemblePosterior):
         super().__init__(values=samples)
 
 
-# ==============================================================
-# SingleTaskVeBNN Model
-# ==============================================================
 class SingleTaskVeBNN(Model):
     """BoTorch-style wrapper for Bayesian neural network with pSGLD/SGHMC sampling."""
 
