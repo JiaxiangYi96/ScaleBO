@@ -72,8 +72,8 @@ class HeteroSine(HeterNoisyFunction):
 
     def __init__(self):
         super().__init__()
-        self.optimum = 1
-        self.optimal_scheme = [0.25] # 1.25 is not optimal because of the noise
+        self.optimum = 1 # noiseless value at the optimal scheme
+        self.optimal_scheme = torch.tensor([[0.25]]) # 1.25 is not optimal because of t he noise
         self.domain = torch.tensor([[0.0], [2.0]])  # input domain [0, 2]
 
     def observe(self, x: Tensor, repeats: int = 5) -> Tensor:
@@ -112,7 +112,7 @@ class HeteroBranin(HeterNoisyFunction):
     def __init__(self, ):
         super().__init__()
         self.optimal_scheme = torch.tensor([[-math.pi, 12.3]])
-        self.optimum = -0.397887
+        self.optimum = -0.397887 # noiseless value at the optimal scheme
         self.domain = torch.tensor([[-5.0, 0.0], [10.0, 15.0]])
 
     def observe(self, x: Tensor, repeats: int = 5) -> Tensor:

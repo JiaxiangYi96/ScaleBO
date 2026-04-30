@@ -103,11 +103,10 @@ class BayesOpt:
                   noise_level: float = 1e-6,
                   model: str = 'GP',
                   bnn_kwargs: dict = {"inference_method": "pSGLD",
-                                      "lr": 0.001,
+                                      "lr": 0.01,
                                       "num_epochs": 2000,
                                       "burn_in_epochs": 1000,
                                       "mix_epochs": 100,
-                                      "batch_size": 256,
                                       "batch_size": 256,}):
         """Fit and return the surrogate model on the current observations."""
         if model == 'GP':

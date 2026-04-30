@@ -48,7 +48,7 @@ class VeBNNBayesOpt:
         if var_net is None:
             self.var_net = GammaVarNet(
                             net=nn.Sequential(
-                                nn.Linear(1, 5),
+                                nn.Linear(bounds.shape[1], 5),
                                 nn.Tanh(),
                                 nn.Linear(5, 2 * 1),
                             ),
@@ -243,7 +243,8 @@ class VeBNNBayesOpt:
 
         if sampling_cls == 'sobol':
             sobol = SobolEngine(dimension=self.bounds.shape[1],
-                                scramble=True,)
+                                scramble=True,
+                                seed=self.seed)
             self.train_X = sobol.draw(self.num_initial_points).to(self.device)
             self.train_X = self.bounds[0] + (self.bounds[1] - self.bounds[0]) * self.train_X
         else:
@@ -259,7 +260,7 @@ class VeBNNBayesOpt:
         pred_aleatoric_std = self.last_model.aleatoric_std(self.train_X)
 
         # UCB scheme
-        pred_ucb = pred_mean - 2 * pred_aleatoric_std
+        pred_ucb = pred_mean - 1.96 * pred_aleatoric_std
         # maximum of UCB is the best point
         best_idx = torch.argmax(pred_ucb)
         best_x = self.train_X[best_idx]

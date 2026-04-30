@@ -21,9 +21,11 @@ class RiskAverseBayesOpt:
                  device: torch.device = torch.device("cpu"),
                  initial_sampling: str = 'lhs',
                  sample_repeats: int = 5,
+                 seed: int = 0,
                  ):
         # device
         self.device = device
+        self.seed = seed
         # training data
         self.train_X: torch.Tensor = None
         self.train_Y_mean: torch.Tensor = None
@@ -188,7 +190,8 @@ class RiskAverseBayesOpt:
 
         if sampling_cls == 'sobol':
             sobol = SobolEngine(dimension=self.bounds.shape[1],
-                                scramble=True,)
+                                scramble=True,
+                                seed=self.seed)
             self.train_X = sobol.draw(self.num_initial_points).to(self.device)
             self.train_X = self.bounds[0] + (self.bounds[1] - self.bounds[0]) * self.train_X
         else:
