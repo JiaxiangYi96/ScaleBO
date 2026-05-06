@@ -17,12 +17,14 @@ from botorch.models.transforms import Standardize, Normalize
 from gpytorch.likelihoods import FixedNoiseGaussianLikelihood
 from ScaleBO.models.standard_bnn import SingleTaskBNN
 import time
+from torch import nn
 
 import warnings
 warnings.filterwarnings("ignore")
 # set the precision
 torch.set_default_dtype(torch.double)
-from typing import Tuple, Callable, List
+from typing import Tuple, Callable, List, Dict
+from VeBNN.networks import MeanNet
 
 class BayesOpt:
     """Bayesian optimization is implemented through this class. The default
@@ -38,12 +40,23 @@ class BayesOpt:
                  device: torch.device = torch.device("cpu"),
                  initial_sampling: str = 'sobol',
                  seed: int = 42,
+                 network: MeanNet = None,
+                 bnn_kwargs: Dict[str, int] = {"inference_method": "pSGLD",
+                                      "lr": 0.01,
+                                      "num_epochs": 2000,
+                                      "burn_in_epochs": 1000,
+                                      "mix_epochs": 100,
+                                      "batch_size": 256,}
                  ):
         # device
         self.device = device
         self.seed = seed # mainly for the initial sampling
         self.train_X: torch.Tensor = None
         self.train_Y: torch.Tensor = None
+        ## setting of BNN in case bnn is used as the surrogate model
+        self.network = network
+        self.bnn_kwargs = bnn_kwargs
+        # for visualization and debugging purpose
         self.last_model = None
         self.last_acq = None
         # information of the optimization problem
@@ -102,12 +115,7 @@ class BayesOpt:
     def fit_model(self,
                   noise_level: float = 1e-6,
                   model: str = 'GP',
-                  bnn_kwargs: dict = {"inference_method": "pSGLD",
-                                      "lr": 0.01,
-                                      "num_epochs": 2000,
-                                      "burn_in_epochs": 1000,
-                                      "mix_epochs": 100,
-                                      "batch_size": 256,}):
+                  ):
         """Fit and return the surrogate model on the current observations."""
         if model == 'GP':
             fitted_model = SingleTaskGP(
@@ -124,23 +132,28 @@ class BayesOpt:
             fit_gpytorch_mll(mll)
         elif model == 'BNN':
             # try to fit the BNN model
-            fitted_model = SingleTaskBNN(
-                train_X=self.train_X,
-                train_Y=self.train_Y,
-                inference_method=bnn_kwargs["inference_method"],
-                noise_level=noise_level,
-                lr=bnn_kwargs["lr"],
-                input_transform=Normalize(d=self.bounds.shape[1],
-                                        bounds=self.bounds),
-                outcome_transform=Standardize(m=1),
-                device=self.device,
-                seed=self.seed,
-            )
+            # track whether the self.network is None, if it is None, we will initialize a new MeanNet with a simple MLP backbone
+            if self.network is None:
+                raise ValueError("The network for BNN is not provided.Please provide a MeanNet instance when initializing the BayesOpt class.")
+            else:
+                fitted_model = SingleTaskBNN(
+                    train_X=self.train_X,
+                    train_Y=self.train_Y,
+                    net=self.network,
+                    inference_method=self.bnn_kwargs["inference_method"],
+                    noise_level=noise_level,
+                    lr=self.bnn_kwargs["lr"],
+                    input_transform=Normalize(d=self.bounds.shape[1],
+                                            bounds=self.bounds),
+                    outcome_transform=Standardize(m=1),
+                    device=self.device,
+                    seed=self.seed,
+                )
             fitted_model = fitted_model.fit(
-                num_epochs=bnn_kwargs["num_epochs"],
-                burn_in_epochs=bnn_kwargs["burn_in_epochs"],
-                mix_epochs=bnn_kwargs["mix_epochs"],
-                batch_size=bnn_kwargs["batch_size"],
+                num_epochs=self.bnn_kwargs["num_epochs"],
+                burn_in_epochs=self.bnn_kwargs["burn_in_epochs"],
+                mix_epochs=self.bnn_kwargs["mix_epochs"],
+                batch_size=self.bnn_kwargs["batch_size"],
             )
         else:
             raise NotImplementedError(f"{model} is not implemented.")
@@ -155,7 +168,8 @@ class BayesOpt:
                 model: str = 'GP',
                 keep_model: bool = False) -> torch.Tensor:
         start_time =  time.time()
-        model = self.fit_model(noise_level=noise_level, model=model)
+        model = self.fit_model(noise_level=noise_level,
+                               model=model)
         # record the time taken to fit the model
         fit_time = time.time() - start_time
         # get the current best function value
