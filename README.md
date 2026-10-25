@@ -79,3 +79,36 @@ See [the comparison guide](examples/risk_averse_table1/README.md) for budgets,
 recommendation rules and output files. The historical replay reproduces the
 four original Table 1 rows from saved recommendations without retraining;
 new runs compare the current five implementations and add a VeGP row.
+
+## Frozen RF and XGBoost optimization problems
+
+The last two main benchmarks in the coauthor package are classifier
+hyperparameter tuning problems. Their original functions are
+`hpo_pack/hpo_common.py` and `xgb_pack/xgb_common.py` (`evaluate_config`, `Table`).
+They are now available under `ScaleBO.problems`, with the frozen data packaged
+alongside the wrappers:
+
+```python
+from ScaleBO.problems import RandomForestHPO, XGBoostHPO
+
+problem = RandomForestHPO(seed=42)  # or XGBoostHPO(seed=42)
+X = problem.candidates[:10]        # actual normalized candidate configurations
+Y = problem.observe(X, repeats=1)  # (10, 1), sampled stored balanced accuracies
+mean = problem.true_function(X)   # offline evaluation only
+noise_std = problem.noise_std(X)  # offline evaluation only
+mv_star, best_index = problem.mv_star(alpha=20)  # XGB: alpha=200 or 1000
+raw_parameters = problem.parameters(best_index)
+```
+
+RF has 1260 three-dimensional candidates and XGBoost has 2000
+eight-dimensional candidates, each with 30 stored realizations. Select only
+rows of `candidates`, or use `observe_indices(indices, repeats=...)`.
+Arbitrary continuous points are rejected; use finite-candidate acquisition
+selection for these problems. No classifier training occurs during observation.
+The existing synthetic experiment runner has not been extended to tabular BO.
+
+Default `variance_ddof=1` reproduces the original Table 2 reference objective;
+choose `variance_ddof=0` to match the revision's empirical-distribution variance.
+`sampling_variance` always contains the latter. See the packaged
+[data provenance notes](src/ScaleBO/problems/data/README.md) for source hashes
+and observation definitions.

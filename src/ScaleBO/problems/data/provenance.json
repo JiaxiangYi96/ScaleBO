@@ -1,0 +1,26 @@
+{
+  "description": "Unmodified frozen RF/XGBoost benchmark artifacts from the user-supplied coauthor package. No classifier retraining.",
+  "files": [
+    {
+      "file": "rf_benchmark.npz",
+      "source_package": "examples/vera_bo_coauthor_20261025",
+      "source_relative_path": "code/hpo_results/benchmark.npz",
+      "bytes": 64207,
+      "sha256": "4730f276cf36e96208fb2cd4295b0d74f5a306ae0542a5978412d52bbd54d46b"
+    },
+    {
+      "file": "xgb_benchmark.npz",
+      "source_package": "examples/vera_bo_coauthor_20261025",
+      "source_relative_path": "code/xgb_results/benchmark.npz",
+      "bytes": 305391,
+      "sha256": "407811e238be391eab380c915723dde05488edc0e11dd70a15926d17ab607268"
+    },
+    {
+      "file": "xgb_configs.npz",
+      "source_package": "examples/vera_bo_coauthor_20261025",
+      "source_relative_path": "code/xgb_results/configs.npz",
+      "bytes": 223153,
+      "sha256": "fa7f0f6e1f766d15b356b7378310abd6c1bc1adc09aa10aa3eaf2ca8ff2f8628"
+    }
+  ]
+}
