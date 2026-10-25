@@ -179,7 +179,8 @@ def _run_neural(method, config, obs):
         sampler = (SobolQMCNormalSampler(torch.Size([config.mc_samples]), seed=config.seed + obs.spent)
                    if method == "vegp" else None)
         acquisition = MeanVarianceUCB(model, alpha=config.alpha, beta=config.beta, sampler=sampler)
-        candidates = _optimize(acquisition, obs.bounds, config.round_evals, config, neural=True)
+        q = min(config.round_evals, config.budget - obs.spent)
+        candidates = _optimize(acquisition, obs.bounds, q, config, neural=True)
         new_Y = obs.observe(candidates)
         X, Y = torch.cat([X, candidates]), torch.cat([Y, new_Y])
 

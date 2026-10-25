@@ -83,6 +83,8 @@ def validate_run(run):
     if cumulative != run["evals_spent"] or cumulative != config.budget:
         raise ValueError("Run is incomplete or its raw evaluation budget is inconsistent.")
     expected = list(range(config.initial_evals, config.budget + 1, config.round_evals))
+    if expected[-1] != config.budget:
+        expected.append(config.budget)
     if [r["evals"] for r in reports] != expected:
         raise ValueError("Recommendation checkpoints do not match the round budget.")
     query_X = np.asarray([q["x"] for q in queries])

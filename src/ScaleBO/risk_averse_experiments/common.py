@@ -88,8 +88,10 @@ class ExperimentConfig:
             value = getattr(self, key)
             if not isinstance(value, int) or value < 1:
                 raise ValueError(f"{key} must be a positive integer.")
-        if self.initial_evals > self.budget or (self.budget - self.initial_evals) % self.round_evals:
-            raise ValueError("budget - initial_evals must be a nonnegative multiple of round_evals.")
+        if self.initial_evals > self.budget:
+            raise ValueError("initial_evals cannot exceed the total budget.")
+        if method not in ("vebnn", "vegp") and (self.budget - self.initial_evals) % self.round_evals:
+            raise ValueError("Replicated methods require budget - initial_evals to be a multiple of round_evals.")
         if not math.isfinite(self.alpha) or self.alpha < 0 or not math.isfinite(self.beta) or self.beta < 0:
             raise ValueError("alpha and beta must be finite and nonnegative.")
         if (not isinstance(self.burn_in, int) or not 0 <= self.burn_in < self.sampler_epochs
