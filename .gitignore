@@ -130,6 +130,6 @@ dmypy.json
 
 
 # folders
-example/
+examples/
 studies/
 **results/

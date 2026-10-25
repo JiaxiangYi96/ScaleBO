@@ -31,3 +31,51 @@ the query points. `aleatoric_std()` retains input gradients and can be used with
 the existing `VeBNNUCB` acquisition. Input/target transforms and the variance
 network can be supplied to the constructor. This model currently supports one
 output, performs one variance/mean refinement pass, and fits exact GPs.
+
+For batch risk-averse BO, `VeGPBayesOpt` follows the `VeBNNBayesOpt` interface:
+
+```python
+from ScaleBO.opts.vegp_rahbo import VeGPBayesOpt
+from ScaleBO.problems.noisy_functions import HeteroSine
+
+problem = HeteroSine()
+bo = VeGPBayesOpt(
+    bounds=problem.domain.double(), objective=problem,
+    num_initial_points=20, initial_sampling="sobol", seed=42,
+)
+best_x, best_score = bo.run(
+    n_iterations=10, n_suggestions=4,  # q=4 candidates per iteration
+    beta_mean=1.5, beta_variance=1.96, risk_weight=1.96,
+    init_config={"maxiter": 100},
+    var_config={"num_epochs": 1500, "batch_size": 64, "lr": 1e-2},
+    gp_config={"maxiter": 100},
+)
+```
+
+Each candidate is observed once. The joint MC acquisition rewards epistemic
+exploration and penalizes predicted noise standard deviation. Recommendations
+maximize `mean - risk_weight * aleatoric_std` over evaluated inputs using a model
+refitted after the new observations. That fit is reused in the next iteration.
+`beta_variance` controls the acquisition's noise penalty; `risk_weight` controls
+the recommendation's penalty (default 1.96, as in `VeBNNBayesOpt`). The best
+predicted score can change in either direction after refitting. Training options
+use the VeGP GP/network interface rather than VeBNN's SGMCMC sampler options.
+
+## Risk-averse synthetic comparisons (Table 1)
+
+`src/ScaleBO/risk_averse_experiments/` provides VeBNN, VeGP, MV-BTS-RED,
+RAHBO and GP-UCB experiments on heteroscedastic Sine and Branin. Evaluation
+uses true mean minus alpha times noise **variance**, with equal raw observation
+budgets, saved recommendations and independent offline aggregation.
+
+```powershell
+python examples/risk_averse_table1/run_comparison.py --profile smoke
+python examples/risk_averse_table1/run_comparison.py --profile formal
+python examples/risk_averse_table1/collect.py --profile formal
+python examples/risk_averse_table1/replay_table1.py
+```
+
+See [the comparison guide](examples/risk_averse_table1/README.md) for budgets,
+recommendation rules and output files. The historical replay reproduces the
+four original Table 1 rows from saved recommendations without retraining;
+new runs compare the current five implementations and add a VeGP row.
