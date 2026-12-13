@@ -7,10 +7,9 @@ Its acquisition rewards epistemic uncertainty to guide exploration and
 penalizes aleatoric variance to favor reliable designs. The mean surrogate
 can be a Bayesian neural network (VeBNN) or a Gaussian process (VeGP).
 
-![Paper Figure 1 showing VeRA-BO learning to favor the quieter of two Sine peaks](assets/figure1.png)
+![Paper Figure 1 showing VeRA-BO learning to favor the quieter of two Sine peaks](docs/figure1.png)
 
-*Figure 1 from the paper. On the heteroscedastic Sine benchmark, the risk
-penalty favors the quieter of two peaks with the same expected performance.*
+*Figure 1 from the paper. On the heteroscedastic Sine benchmark, the risk penalty favors the quieter of two peaks with the same expected performance.*
 
 ## Install
 
@@ -25,13 +24,13 @@ python -m jupyter lab
 
 | Notebook | What it shows |
 | --- | --- |
-| [VeRA-BO on heteroscedastic Sine](tutorial/vera_bo_sine.ipynb) | Follow each optimization round and switch between GP and BNN mean surrogates. |
-| [VeGP regression](tutorial/trainer_validation/vegp_with_mlp.ipynb) | Fit GP mean models and an MLP variance model, then visualize both uncertainty components. |
-| [VeBNN regression](tutorial/trainer_validation/vebnn_with_mlp.ipynb) | Fit a neural mean and a separate variance network on the same one-dimensional regression problem. |
-| [BNN regression](tutorial/trainer_validation/bnn_with_mlp.ipynb) | Fit the Bayesian neural network baseline with a fixed observation variance. |
-| [Heteroscedastic test functions](tutorial/rahbo_validation/heter_noisy_function.ipynb) | Inspect the Sine and Branin means, noise levels, and sampled observations. |
-| [Replicated RAHBO baseline](tutorial/rahbo_validation/risk_averse_bo.ipynb) | Run risk-averse BO with repeated observations on Sine. |
-| [One-dimensional BO](tutorial/one_dimensional_bo_visualization.ipynb) | Visualize the surrogate and acquisition as standard Bayesian optimization progresses. |
+| [01. Heteroscedastic test functions](tutorial/01_heter_noisy_function.ipynb) | Inspect the Sine and Branin means, noise levels, and sampled observations. |
+| [02. BNN regression](tutorial/02_bnn_with_mlp.ipynb) | Fit the Bayesian neural network baseline with a fixed observation variance. |
+| [03. VeBNN regression](tutorial/03_vebnn_with_mlp.ipynb) | Fit a neural mean and a separate variance network on the same one-dimensional regression problem. |
+| [04. VeGP regression](tutorial/04_vegp_with_mlp.ipynb) | Fit GP mean models and an MLP variance model, then visualize both uncertainty components. |
+| [05. Standard Bayesian optimization](tutorial/05_standard_bo_with_GPs_or_BNNs.ipynb) | Visualize the surrogate and acquisition as standard Bayesian optimization progresses. |
+| [06. Replicated RAHBO baseline](tutorial/06_risk_averse_bo.ipynb) | Run risk-averse BO with repeated observations on Sine. |
+| [07. VeRA-BO on heteroscedastic Sine](tutorial/07_vera_bo_sine.ipynb) | Follow each optimization round and switch between GP and BNN mean surrogates. |
 
 ## Citation
 
@@ -43,3 +42,11 @@ python -m jupyter lab
   year      = {2027}
 }
 ```
+
+## Issues
+
+Report bugs, ask questions, or suggest improvements through [GitHub Issues](https://github.com/JiaxiangYi96/ScaleBO/issues).
+
+## License
+
+ScaleBO is released under the [BSD 3-Clause License](LICENSE).

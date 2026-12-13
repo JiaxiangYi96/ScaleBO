@@ -130,6 +130,9 @@ dmypy.json
 
 
 # folders
-examples/
+examples/**
 studies/
 **results/
+
+# # Keep the paired Sine sampling benchmark source reviewable.
+# examples/*
