@@ -1,114 +1,45 @@
 # ScaleBO
-A repo for implementing Bayesian optimization at scale
 
-## Variance estimation Gaussian process (VeGP)
+ScaleBO implements **VeRA-BO**, a replication-free Bayesian optimization
+framework for objectives with input-dependent noise. It learns expected
+performance and observation variance from one noisy observation per design.
+Its acquisition rewards epistemic uncertainty to guide exploration and
+penalizes aleatoric variance to favor reliable designs. The mean surrogate
+can be a Bayesian neural network (VeBNN) or a Gaussian process (VeGP).
 
-`SingleTaskVeGP` uses the VeBNN three-stage training structure with GP mean
-models: fit a homoscedastic GP, train a `GammaVarNet` on its squared residuals,
-then fit a GP with the estimated noise variance on the training covariance
-diagonal (`SingleTaskGP(train_Yvar=...)`). It requires BoTorch, GPyTorch and
-the external VeBNN package, like the existing VeBNN model.
+![Paper Figure 1 showing VeRA-BO learning to favor the quieter of two Sine peaks](assets/figure1.png)
 
-```python
-from ScaleBO.models.vegp import SingleTaskVeGP
+*Figure 1 from the paper. On the heteroscedastic Sine benchmark, the risk
+penalty favors the quieter of two peaks with the same expected performance.*
 
-# X: floating-point tensor (n, d); Y: same dtype, shape (n, 1).
-model = SingleTaskVeGP(X, Y, device=X.device)
-model.fit(
-    init_config={"maxiter": 100},
-    var_config={"num_epochs": 1000, "batch_size": 64, "lr": 1e-2},
-    gp_config={"maxiter": 100},
-)
-mean, epistemic_std = model.epistemic_distribution(X_test)
-aleatoric_std = model.aleatoric_std(X_test)
-latent_posterior = model.posterior(X_test)
-observation_posterior = model.posterior(X_test, observation_noise=True)
+## Install
+
+From the repository root, using Python 3.12:
+
+```bash
+python -m pip install -e . "botorch==0.17.2" "git+https://github.com/bessagroup/VeBNN.git@e4033315586974383fbf26025c302e9b07c7c916" jupyterlab
+python -m jupyter lab
 ```
 
-Predictions use original target units. `posterior()` excludes observation noise
-by default; `observation_noise=True` adds the variance network's prediction at
-the query points. `aleatoric_std()` retains input gradients and can be used with
-the existing `VeBNNUCB` acquisition. Input/target transforms and the variance
-network can be supplied to the constructor. This model currently supports one
-output, performs one variance/mean refinement pass, and fits exact GPs.
+## Notebooks
 
-For batch risk-averse BO, `VeGPBayesOpt` follows the `VeBNNBayesOpt` interface:
+| Notebook | What it shows |
+| --- | --- |
+| [VeRA-BO on heteroscedastic Sine](tutorial/vera_bo_sine.ipynb) | Follow each optimization round and switch between GP and BNN mean surrogates. |
+| [VeGP regression](tutorial/trainer_validation/vegp_with_mlp.ipynb) | Fit GP mean models and an MLP variance model, then visualize both uncertainty components. |
+| [VeBNN regression](tutorial/trainer_validation/vebnn_with_mlp.ipynb) | Fit a neural mean and a separate variance network on the same one-dimensional regression problem. |
+| [BNN regression](tutorial/trainer_validation/bnn_with_mlp.ipynb) | Fit the Bayesian neural network baseline with a fixed observation variance. |
+| [Heteroscedastic test functions](tutorial/rahbo_validation/heter_noisy_function.ipynb) | Inspect the Sine and Branin means, noise levels, and sampled observations. |
+| [Replicated RAHBO baseline](tutorial/rahbo_validation/risk_averse_bo.ipynb) | Run risk-averse BO with repeated observations on Sine. |
+| [One-dimensional BO](tutorial/one_dimensional_bo_visualization.ipynb) | Visualize the surrogate and acquisition as standard Bayesian optimization progresses. |
 
-```python
-from ScaleBO.opts.vegp_rahbo import VeGPBayesOpt
-from ScaleBO.problems.noisy_functions import HeteroSine
+## Citation
 
-problem = HeteroSine()
-bo = VeGPBayesOpt(
-    bounds=problem.domain.double(), objective=problem,
-    num_initial_points=20, initial_sampling="sobol", seed=42,
-)
-best_x, best_score = bo.run(
-    n_iterations=10, n_suggestions=4,  # q=4 candidates per iteration
-    beta_mean=1.5, beta_variance=1.96, risk_weight=1.96,
-    init_config={"maxiter": 100},
-    var_config={"num_epochs": 1500, "batch_size": 64, "lr": 1e-2},
-    gp_config={"maxiter": 100},
-)
+```bibtex
+@inproceedings{yi2027vera,
+  title     = {Replication-Free Risk-Averse Bayesian Optimization via Disentangled Uncertainty Learning},
+  author    = {Yi, Jiaxiang and Song, Guofeng and Cheng, Ji},
+  booktitle = {Proceedings of the AAAI Conference on Artificial Intelligence},
+  year      = {2027}
+}
 ```
-
-Each candidate is observed once. The joint MC acquisition rewards epistemic
-exploration and penalizes predicted noise standard deviation. Recommendations
-maximize `mean - risk_weight * aleatoric_std` over evaluated inputs using a model
-refitted after the new observations. That fit is reused in the next iteration.
-`beta_variance` controls the acquisition's noise penalty; `risk_weight` controls
-the recommendation's penalty (default 1.96, as in `VeBNNBayesOpt`). The best
-predicted score can change in either direction after refitting. Training options
-use the VeGP GP/network interface rather than VeBNN's SGMCMC sampler options.
-
-## Risk-averse synthetic comparisons (Table 1)
-
-`src/ScaleBO/risk_averse_experiments/` provides VeBNN, VeGP, MV-BTS-RED,
-RAHBO and GP-UCB experiments on heteroscedastic Sine and Branin. Evaluation
-uses true mean minus alpha times noise **variance**, with equal raw observation
-budgets, saved recommendations and independent offline aggregation.
-
-```powershell
-python examples/risk_averse_table1/run_comparison.py --profile smoke
-python examples/risk_averse_table1/run_comparison.py --profile formal
-python examples/risk_averse_table1/collect.py --profile formal
-python examples/risk_averse_table1/replay_table1.py
-```
-
-See [the comparison guide](examples/risk_averse_table1/README.md) for budgets,
-recommendation rules and output files. The historical replay reproduces the
-four original Table 1 rows from saved recommendations without retraining;
-new runs compare the current five implementations and add a VeGP row.
-
-## Frozen RF and XGBoost optimization problems
-
-The last two main benchmarks in the coauthor package are classifier
-hyperparameter tuning problems. Their original functions are
-`hpo_pack/hpo_common.py` and `xgb_pack/xgb_common.py` (`evaluate_config`, `Table`).
-They are now available under `ScaleBO.problems`, with the frozen data packaged
-alongside the wrappers:
-
-```python
-from ScaleBO.problems import RandomForestHPO, XGBoostHPO
-
-problem = RandomForestHPO(seed=42)  # or XGBoostHPO(seed=42)
-X = problem.candidates[:10]        # actual normalized candidate configurations
-Y = problem.observe(X, repeats=1)  # (10, 1), sampled stored balanced accuracies
-mean = problem.true_function(X)   # offline evaluation only
-noise_std = problem.noise_std(X)  # offline evaluation only
-mv_star, best_index = problem.mv_star(alpha=20)  # XGB: alpha=200 or 1000
-raw_parameters = problem.parameters(best_index)
-```
-
-RF has 1260 three-dimensional candidates and XGBoost has 2000
-eight-dimensional candidates, each with 30 stored realizations. Select only
-rows of `candidates`, or use `observe_indices(indices, repeats=...)`.
-Arbitrary continuous points are rejected; use finite-candidate acquisition
-selection for these problems. No classifier training occurs during observation.
-The existing synthetic experiment runner has not been extended to tabular BO.
-
-Default `variance_ddof=1` reproduces the original Table 2 reference objective;
-choose `variance_ddof=0` to match the revision's empirical-distribution variance.
-`sampling_variance` always contains the latter. See the packaged
-[data provenance notes](src/ScaleBO/problems/data/README.md) for source hashes
-and observation definitions.

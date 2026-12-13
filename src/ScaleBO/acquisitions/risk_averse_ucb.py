@@ -103,9 +103,10 @@ class RiskAverseUCB(AnalyticAcquisitionFunction):
 
         # get the mean and variance of the function model
         beta = self.beta.to(X)
-        mean, variance = self._mean_and_sigma(X=X)
+        mean, sigma = self._mean_and_sigma(X=X)
         batch_shape = X.shape[:-2]
-        delta = (beta.expand_as(variance) * variance).sqrt()
+        mean = mean.reshape(batch_shape)
+        delta = beta.sqrt() * sigma.reshape(batch_shape)
 
         beta_variance = self.beta_variance.to(X)
 
